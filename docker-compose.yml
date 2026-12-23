@@ -16,7 +16,7 @@ services:
       retries: 10
 
   app:
-    image: order-app:${IMAGE_TAG:-latest}
+    image: ${REGISTRY:-localhost:5000}/order-app:${IMAGE_TAG:-latest}
     restart: unless-stopped
     depends_on:
       mysql:
