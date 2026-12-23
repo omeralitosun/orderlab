@@ -1,0 +1,9 @@
+target/
+.idea/
+.git/
+.gitattributes
+.gitignore
+.mvn/wrapper/maven-wrapper.jar
+*.iml
+*.log
+HELP.md
