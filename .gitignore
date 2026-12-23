@@ -1,5 +1,8 @@
 HELP.md
 target/
+.env.test
+.env.prod
+.build-number
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/
