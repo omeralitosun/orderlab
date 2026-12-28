@@ -19,15 +19,17 @@ import java.util.List;
 public class OrderController {
 
 	private final OrderService orderService;
+	private final OrderCreationService orderCreationService;
 
-	public OrderController(OrderService orderService) {
+	public OrderController(OrderService orderService, OrderCreationService orderCreationService) {
 		this.orderService = orderService;
+		this.orderCreationService = orderCreationService;
 	}
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	public OrderResponse createOrder(@Valid @RequestBody OrderCreateRequest request) {
-		return orderService.createOrder(request);
+		return orderCreationService.createOrder(request);
 	}
 
 	@GetMapping("/{orderId}")

@@ -28,7 +28,7 @@ public class OrderService {
 		BigDecimal totalPrice = BigDecimal.ZERO;
 
 		for (LineItemRequest itemRequest : request.items()) {
-			Product product = productService.findProductOrThrow(itemRequest.productId());
+			Product product = productService.findProductForUpdateOrThrow(itemRequest.productId());
 			int quantity = itemRequest.quantity();
 
 			if (product.getStockQuantity() < quantity) {

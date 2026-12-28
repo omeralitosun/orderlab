@@ -35,4 +35,8 @@ public class ProductService {
 	public Product findProductOrThrow(Long productId) {
 		return productRepository.findById(productId).orElseThrow(() -> new ProductNotFoundException(productId));
 	}
+
+	public Product findProductForUpdateOrThrow(Long productId) {
+		return productRepository.findByIdForUpdate(productId).orElseThrow(() -> new ProductNotFoundException(productId));
+	}
 }

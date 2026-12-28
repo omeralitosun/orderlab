@@ -1,6 +1,7 @@
 package com.orderlab.common;
 
 import com.orderlab.order.InsufficientStockException;
+import com.orderlab.order.OrderConflictException;
 import com.orderlab.order.OrderNotFoundException;
 import com.orderlab.product.ProductNotFoundException;
 import org.springframework.http.HttpStatus;
@@ -18,6 +19,11 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(InsufficientStockException.class)
 	public ProblemDetail handleInsufficientStock(InsufficientStockException ex) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+	}
+
+	@ExceptionHandler(OrderConflictException.class)
+	public ProblemDetail handleOrderConflict(OrderConflictException ex) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
 	}
 }
