@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Oversell Yarış Durumu (Race Condition) Testi</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+  fieldset { margin-bottom: 1rem; }
+  label { display: inline-block; width: 160px; }
+  input { width: 100px; }
+  button { padding: 0.5rem 1rem; margin-right: 0.5rem; cursor: pointer; }
+  #log { white-space: pre-wrap; background: #111; color: #0f0; padding: 1rem; height: 300px; overflow-y: auto; font-family: monospace; font-size: 0.85rem; }
+  .summary { font-weight: bold; margin-top: 1rem; }
+  .ok { color: #0a0; }
+  .bad { color: #a00; }
+</style>
+</head>
+<body>
+<h1>Oversell (Stok Aşımı) Yarış Durumu Testi</h1>
+<p>Aynı ürüne eşzamanlı sipariş isteği atıp, başarılı sipariş adedinin stoğu asla aşmadığını doğrular.</p>
+
+<fieldset>
+  <legend>1. Test ürünü oluştur</legend>
+  <label for="stock">Başlangıç stoğu:</label>
+  <input id="stock" type="number" value="5" min="1">
+  <button id="createProduct">Ürün Oluştur</button>
+  <div>Oluşturulan ürün id: <span id="productId">-</span></div>
+</fieldset>
+
+<fieldset>
+  <legend>2. Eşzamanlı sipariş yağdır</legend>
+  <label for="count">İstek sayısı:</label>
+  <input id="count" type="number" value="20" min="1">
+  <button id="fireRace">Yarışmayı Başlat</button>
+</fieldset>
+
+<div id="log"></div>
+<div class="summary" id="summary"></div>
+
+<script>
+const log = document.getElementById('log');
+const summary = document.getElementById('summary');
+const productIdSpan = document.getElementById('productId');
+let currentProductId = null;
+
+function appendLog(line) {
+  log.textContent += line + "\n";
+  log.scrollTop = log.scrollHeight;
+}
+
+document.getElementById('createProduct').addEventListener('click', async () => {
+  const stockQuantity = Number(document.getElementById('stock').value);
+  const res = await fetch('/products', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Race Test Product', price: 10.0, stockQuantity })
+  });
+  const body = await res.json();
+  currentProductId = body.id;
+  productIdSpan.textContent = currentProductId;
+  appendLog(`Ürün oluşturuldu: id=${currentProductId}, stock=${stockQuantity}`);
+});
+
+document.getElementById('fireRace').addEventListener('click', async () => {
+  if (!currentProductId) {
+    alert('Önce bir ürün oluştur.');
+    return;
+  }
+  const count = Number(document.getElementById('count').value);
+  log.textContent = '';
+  summary.textContent = '';
+  appendLog(`${count} eşzamanlı istek gönderiliyor (productId=${currentProductId})...`);
+
+  const requests = Array.from({ length: count }, (_, i) =>
+    fetch('/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: [{ productId: currentProductId, quantity: 1 }] })
+    }).then(res => ({ i, status: res.status }))
+      .catch(err => ({ i, status: 'ERROR', error: String(err) }))
+  );
+
+  const results = await Promise.all(requests);
+  results.sort((a, b) => a.i - b.i);
+  results.forEach(r => appendLog(`İstek #${r.i}: HTTP ${r.status}`));
+
+  const created = results.filter(r => r.status === 201).length;
+  const conflict = results.filter(r => r.status === 409).length;
+  const other = results.length - created - conflict;
+
+  const productRes = await fetch(`/products/${currentProductId}`);
+  const product = await productRes.json();
+
+  appendLog(`\nSonuç ürünü: ${JSON.stringify(product)}`);
+
+  const stockOk = product.stockQuantity >= 0;
+  summary.innerHTML =
+    `Başarılı (201): ${created} | Çakışma (409): ${conflict} | Diğer: ${other}<br>` +
+    `Kalan stok: <span class="${stockOk ? 'ok' : 'bad'}">${product.stockQuantity}</span> ` +
+    `${stockOk ? '(negatif değil ✓)' : '(NEGATİF — OVERSELL VAR ✗)'}`;
+});
+</script>
+</body>
+</html>
