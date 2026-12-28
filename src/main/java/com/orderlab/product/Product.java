@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 import java.math.BigDecimal;
 
@@ -25,6 +26,9 @@ public class Product {
 
 	@Column(nullable = false)
 	private int stockQuantity;
+
+	@Version
+	private Long version;
 
 	protected Product() {
 	}
@@ -61,5 +65,9 @@ public class Product {
 
 	public void setStockQuantity(int stockQuantity) {
 		this.stockQuantity = stockQuantity;
+	}
+
+	public Long getVersion() {
+		return version;
 	}
 }

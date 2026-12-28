@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -27,8 +28,12 @@ public class OrderService {
 		Order order = new Order();
 		BigDecimal totalPrice = BigDecimal.ZERO;
 
-		for (LineItemRequest itemRequest : request.items()) {
-			Product product = productService.findProductOrThrow(itemRequest.productId());
+		List<LineItemRequest> itemsInLockOrder = request.items().stream()
+				.sorted(Comparator.comparing(LineItemRequest::productId))
+				.toList();
+
+		for (LineItemRequest itemRequest : itemsInLockOrder) {
+			Product product = productService.findProductForUpdateOrThrow(itemRequest.productId());
 			int quantity = itemRequest.quantity();
 
 			if (product.getStockQuantity() < quantity) {
