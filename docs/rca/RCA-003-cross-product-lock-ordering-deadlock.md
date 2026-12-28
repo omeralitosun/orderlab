@@ -48,14 +48,23 @@ RCA-002) — the retry wrapper absorbs *some* of these collisions but not all
 of them under this load, because the underlying circular-wait condition can
 recur on every retry attempt as long as lock order stays inconsistent.
 
-## Proposed fix (not yet applied/verified)
+## Fix
 Lock products in a **canonical, deterministic order** regardless of the
-order they appear in the request — sort `request.items()` by `productId`
-before iterating in `OrderService.createOrder()`. If every transaction
+order they appear in the request — `OrderService.createOrder()` now sorts
+`request.items()` by `productId` before iterating. If every transaction
 always acquires locks in ascending `productId` order, two transactions can
 never form a cycle: whichever one reaches the lower `productId` first simply
 blocks the other until it finishes, no circularity possible.
 
-This section will be updated with real `rca-003-cross-product-deadlock.js`
-numbers once the fix is implemented and re-run — see the commit immediately
-following this one for the actual change and verified results.
+## Verification
+Re-ran `rca-003-cross-product-deadlock.js` unchanged (same 40 concurrent,
+reversed-order requests) against the fix:
+```
+orders_created = 40
+orders_unexpected_status = 0
+```
+Both products' stock dropped by exactly 40 (1,000 → 960). Latency went up
+(p95 ~726ms vs ~368ms pre-fix) since requests now genuinely queue behind a
+consistent lock order instead of racing and partly failing — the same
+trade-off as RCA-002's pessimistic-lock fix: higher tail latency in exchange
+for zero false rejections.
