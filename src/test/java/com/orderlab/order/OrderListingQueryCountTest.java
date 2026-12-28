@@ -9,7 +9,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -45,7 +44,6 @@ class OrderListingQueryCountTest {
 	private OrderRepository orderRepository;
 
 	@Test
-	@Disabled("RCA-001: fails until the EntityGraph fix lands in the following commit")
 	void listingOrdersDoesNotIssueOneQueryPerOrder() {
 		orderRepository.deleteAll();
 
