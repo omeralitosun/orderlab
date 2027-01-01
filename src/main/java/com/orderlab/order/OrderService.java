@@ -40,6 +40,7 @@ public class OrderService {
 				throw new InsufficientStockException(product.getId(), quantity, product.getStockQuantity());
 			}
 			product.setStockQuantity(product.getStockQuantity() - quantity);
+			productService.evictProductCache(product.getId());
 
 			LineItem lineItem = new LineItem(product, quantity, product.getPrice());
 			order.addLineItem(lineItem);
