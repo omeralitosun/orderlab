@@ -1,9 +1,8 @@
 # RCA-004: Cache stampede and avalanche on product reads
 
 ## Status
-Stampede fixed and verified (single-flight lock). Avalanche fix (TTL jitter)
-still pending, tracked in a follow-up commit referencing this document (see
-[[git_commit_sequencing_break_before_fix]]).
+Resolved. Both failure modes fixed and verified: stampede via a single-flight
+Redis lock, avalanche via per-entry TTL jitter.
 
 ## Summary
 `GET /products/{id}` (`ProductService.getProduct`) is now backed by a Redis
@@ -92,9 +91,13 @@ Fixed by switching to `JacksonJsonRedisSerializer<>(ProductResponse.class)`
 (`CacheConfig`), which is bound to one concrete type and needs no polymorphic
 type info.
 
-### Avalanche (pending)
-Give each cache entry a randomized TTL (base ± jitter) instead of one fixed
-value, so entries written close together don't expire in lockstep.
+### Avalanche (done)
+`CacheConfig` now configures the `"products"` cache with a
+`RedisCacheWriter.TtlFunction` instead of a fixed `Duration`. On every `put`,
+it computes `baseTtl * (1 + random in [-0.2, +0.2])` -- i.e. the 10s base TTL
+becomes a random value in `[8s, 12s]`, recomputed independently for every key.
+Entries written around the same time no longer share an exact expiry moment,
+so they stop expiring in lockstep.
 
 ## Verification
 
@@ -115,5 +118,23 @@ callers that lost the lock race correctly waited for and read the winner's
 cached value instead of hitting the database themselves.
 
 ### Avalanche
-*(Pending — will be filled in with real numbers once the TTL-jitter fix above
-is implemented and re-run.)*
+Rather than another k6 load script, this is verified directly against Redis:
+create several products in quick succession, warm each one's cache entry with
+a `GET`, then immediately read each key's remaining TTL with `redis-cli TTL
+products::{id}`.
+
+**Run (post-fix, 5 products created ~1s apart, base TTL 10s):**
+```
+products::42 -> 11
+products::41 -> 10
+products::40 -> 9
+products::43 -> 7
+products::44 -> 9
+```
+Remaining TTLs span **7 to 11 seconds** across 5 entries written within about
+a second of each other. With a fixed TTL (pre-fix), all five would show
+near-identical remaining time (differing only by the few hundred ms it took
+to create them) and would all expire within the same instant. With the
+jitter fix, their actual expiry moments are spread across a ~4 second window
+instead of lining up -- confirming the avalanche can no longer happen for
+entries cached around the same time.
