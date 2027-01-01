@@ -1,9 +1,8 @@
 # RCA-004: Cache stampede and avalanche on product reads
 
 ## Status
-Identified — fix tracked in follow-up commits, referencing this document.
-Evidence below is pre-fix, captured against the discovery commit. Verification
-is **proposed, pending the fix actually being implemented and re-run** (see
+Stampede fixed and verified (single-flight lock). Avalanche fix (TTL jitter)
+still pending, tracked in a follow-up commit referencing this document (see
 [[git_commit_sequencing_break_before_fix]]).
 
 ## Summary
@@ -72,19 +71,49 @@ protection for this expiry: every single concurrent reader independently
 missed and read the database, instead of one reader refilling it for all 20.
 
 ## Fix
-*(Pending — not yet implemented.)*
 
-- **Stampede**: add a manual single-flight guard around the cache miss in
-  `ProductService.getProduct` — on miss, acquire a per-key Redis lock
-  (`SET key NX PX <lock-ttl>`), double-check the cache after acquiring it, load
-  from the database once, populate the cache, then release the lock. Callers
-  that lose the race wait briefly and re-read rather than hitting the database
-  themselves.
-- **Avalanche**: give each cache entry a randomized TTL (base ± jitter) instead
-  of one fixed value, so entries written close together don't expire in
-  lockstep.
+### Stampede (done)
+`ProductService.getProduct` no longer uses a bare `@Cacheable`. It now does a
+manual cache lookup; on miss, it tries to acquire a per-product Redis lock
+(`SET products:lock:{id} NX PX 5s`, via `StringRedisTemplate.opsForValue()
+.setIfAbsent`). Whoever acquires the lock reads the database once, populates
+the cache, then releases the lock. Everyone else polls the cache every 50ms
+for up to 5s waiting for the winner to fill it, and only falls back to a
+direct database read if that 5s safety timeout is hit (e.g. the lock holder
+crashed mid-load).
+
+A real bug surfaced while fixing this: the cache was configured with
+`GenericJacksonJsonRedisSerializer`, which needs embedded type metadata to
+deserialize back to `ProductResponse` and wasn't configured to add it with a
+plain `ObjectMapper` — reads came back as a generic `LinkedHashMap`, and the
+typed `cache.get(productId, ProductResponse.class)` call used by waiting
+callers threw `IllegalStateException: Cached value is not of required type`.
+Fixed by switching to `JacksonJsonRedisSerializer<>(ProductResponse.class)`
+(`CacheConfig`), which is bound to one concrete type and needs no polymorphic
+type info.
+
+### Avalanche (pending)
+Give each cache entry a randomized TTL (base ± jitter) instead of one fixed
+value, so entries written close together don't expire in lockstep.
 
 ## Verification
-*(Pending — will be filled in with real post-fix k6 numbers once the fix above
-is implemented and re-run. Do not treat any number in this section as real
-until that has happened.)*
+
+### Stampede
+Re-ran `rca-004-cache-stampede.js` unchanged (20 concurrent requests, same
+wait-past-TTL setup) against the fix:
+```
+INFO[0000] [setup] created product id=34, warmed cache, waiting 11s for the entry to expire -- start counting "select" lines in the app console now
+INFO[0011] [teardown] burst of 20 concurrent GET /products/34 done -- stop counting "select" lines now
+```
+App console, between those two log lines: **1** occurrence of
+```
+Hibernate: select p1_0.id,p1_0.name,p1_0.price,p1_0.stock_quantity,p1_0.version from products p1_0 where p1_0.id=?
+```
+(at `20:46:12.779`, thread `nio-8080-exec-6`) instead of 20. All 20 burst
+requests returned HTTP 200 (`checks_succeeded=100%`, `reads_ok=20`) — the 19
+callers that lost the lock race correctly waited for and read the winner's
+cached value instead of hitting the database themselves.
+
+### Avalanche
+*(Pending — will be filled in with real numbers once the TTL-jitter fix above
+is implemented and re-run.)*

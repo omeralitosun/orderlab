@@ -1,14 +1,14 @@
 package com.orderlab.common;
 
+import com.orderlab.product.dto.ProductResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.cache.autoconfigure.RedisCacheManagerBuilderCustomizer;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
-import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
+import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
-import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 
@@ -27,7 +27,7 @@ public class CacheConfig {
 		RedisCacheConfiguration productsConfig = RedisCacheConfiguration.defaultCacheConfig()
 				.entryTtl(Duration.ofSeconds(productsTtlSeconds))
 				.serializeValuesWith(RedisSerializationContext.SerializationPair
-						.fromSerializer(new GenericJacksonJsonRedisSerializer(new ObjectMapper())));
+						.fromSerializer(new JacksonJsonRedisSerializer<>(ProductResponse.class)));
 		return builder -> builder.withCacheConfiguration("products", productsConfig);
 	}
 }
